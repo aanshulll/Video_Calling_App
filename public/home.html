@@ -147,6 +147,7 @@
       align-items: center;
       box-shadow: 0 8px 30px rgba(0,0,0,0.6);
       border: 1px solid var(--muted);
+      position: relative;
     }
 
     .label {
@@ -223,7 +224,29 @@
     #accept_call_btn { background: #00c853; }
     #reject_call_btn { background: #ff1744; }
 
-    /* Responsive Section */
+    /* Camera switch button */
+    #switch_camera_btn {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      background: rgba(0, 0, 0, 0.6);
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 42px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 10;
+      transition: background 0.3s;
+    }
+
+    #switch_camera_btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
     @media (max-width: 768px) {
       body {
         flex-direction: column;
@@ -241,47 +264,12 @@
         justify-content: space-between;
       }
 
-      aside h1 {
-        font-size: 16px;
-      }
-
-      .caller_list {
-        display: flex;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        padding: 0;
-      }
-
-      .caller_list li {
-        min-width: 160px;
-        margin-right: 10px;
-      }
-
-      .main {
-        padding: 16px;
-        align-items: center;
-      }
-
       .video-grid {
         grid-template-columns: 1fr;
       }
 
       video {
         height: 240px;
-      }
-
-      #username_input {
-        width: 180px;
-      }
-
-      #end_call_btn {
-        right: 16px;
-        bottom: 16px;
-        padding: 10px 12px;
-      }
-
-      #incoming_call_popup {
-        width: 90%;
       }
     }
   </style>
@@ -305,6 +293,9 @@
       </div>
       <div class="video-card" id="local_card">
         <div class="label">You</div>
+        <button id="switch_camera_btn" title="Switch Camera">
+          <i class="fa-solid fa-camera-rotate"></i>
+        </button>
         <video id="local_video" autoplay muted playsinline></video>
       </div>
     </div>
@@ -333,6 +324,7 @@
     const callerNameEl = document.getElementById('caller_name');
     const acceptCallBtn = document.getElementById('accept_call_btn');
     const rejectCallBtn = document.getElementById('reject_call_btn');
+    const switchCamBtn = document.getElementById('switch_camera_btn');
 
     const ringtone = new Audio("./sounds/iphone_ringtone.mp3");
     ringtone.loop = true;
@@ -340,28 +332,39 @@
     let localStream = null;
     let peerConnection = null;
     let currentCallUser = null;
+    let currentFacingMode = 'user';
     const pcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 
-    async function startCamera() {
+    async function startCamera(facingMode = 'user') {
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        if (localStream) localStream.getTracks().forEach(t => t.stop());
+        localStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode },
+          audio: true
+        });
         localVideo.srcObject = localStream;
+
+        if (peerConnection) {
+          const videoTrack = localStream.getVideoTracks()[0];
+          const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender && videoTrack) sender.replaceTrack(videoTrack);
+        }
       } catch (err) {
-        console.error(err);
+        console.error("Camera access error:", err);
       }
     }
     startCamera();
+
+    switchCamBtn.addEventListener('click', async () => {
+      currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+      await startCamera(currentFacingMode);
+    });
 
     setUsernameBtn.addEventListener('click', () => {
       const name = usernameInput.value.trim();
       if (!name) return alert('Please enter a username');
       socket.emit('set_username', name);
-      gsap.to('.userinput', {
-        opacity: 0,
-        y: -10,
-        duration: 0.4,
-        onComplete: () => document.querySelector('.userinput').style.display = 'none'
-      });
+      gsap.to('.userinput', { opacity: 0, y: -10, duration: 0.4, onComplete: () => document.querySelector('.userinput').style.display = 'none' });
     });
 
     socket.on('all_users', allUsers => {
@@ -407,8 +410,7 @@
       ringtone.play();
 
       acceptCallBtn.onclick = async () => {
-        ringtone.pause();
-        ringtone.currentTime = 0;
+        ringtone.pause(); ringtone.currentTime = 0;
         gsap.to(incomingPopup, { opacity: 0, scale: 0.8, duration: 0.3, onComplete: () => incomingPopup.style.display = 'none' });
         peerConnection = createPeerConnection(from);
         await peerConnection.setRemoteDescription(offer);
@@ -418,8 +420,7 @@
       };
 
       rejectCallBtn.onclick = () => {
-        ringtone.pause();
-        ringtone.currentTime = 0;
+        ringtone.pause(); ringtone.currentTime = 0;
         gsap.to(incomingPopup, { opacity: 0, scale: 0.8, duration: 0.3, onComplete: () => incomingPopup.style.display = 'none' });
         socket.emit('reject_call', { to: from });
         currentCallUser = null;
@@ -442,7 +443,7 @@
       peerConnection = null;
       localVideo.srcObject = null;
       remoteVideo.srcObject = null;
-      startCamera();
+      startCamera(currentFacingMode);
       if (emitEvent && currentCallUser) socket.emit('end_call', { to: currentCallUser });
       currentCallUser = null;
     }
