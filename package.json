@@ -1,0 +1,19 @@
+{
+  "name": "videocall",
+  "version": "1.0.0",
+  "description": "Webrtc video calling app",
+  "license": "ISC",
+  "author": "anshul verma",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "nodemon index.js"
+  },
+  "dependencies": {
+    "ejs": "^3.1.10",
+    "express": "^5.1.0",
+    "nodemon": "^3.1.10",
+    "socket.io": "^4.8.1"
+  }
+}

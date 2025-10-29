@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Video Call App — Modern</title>
+
+  <!-- Icons + GSAP -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+  <style>
+    :root{
+      --bg1: #0a0b10;
+      --bg2: #121218;
+      --accent: #66b3ff;
+      --glass: rgba(255,255,255,0.04);
+      --muted: rgba(255,255,255,0.07);
+    }
+    *{box-sizing:border-box;margin:0;padding:0;font-family: 'Poppins', system-ui, sans-serif;color: #e6eef8}
+    body{
+      min-height:100vh;
+      display:flex;
+      background: linear-gradient(180deg,var(--bg1),var(--bg2));
+      overflow:hidden;
+    }
+    aside{
+      width:320px; min-width:220px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-right: 1px solid var(--muted);
+      padding:28px;
+      display:flex; flex-direction:column; gap:18px;
+      backdrop-filter: blur(8px);
+    }
+    aside h1{ color:var(--accent); font-size:20px; font-weight:700; margin-bottom:6px; }
+    .caller_list{ list-style:none; overflow:auto; padding-right:8px; flex:1; }
+    .caller_list li{
+      display:flex; align-items:center; justify-content:space-between;
+      background:var(--glass); padding:10px 12px; border-radius:10px; margin-bottom:10px;
+      transition: transform .15s ease, background .15s ease;
+    }
+    .caller_list li:hover{ transform:translateY(-3px); background: rgba(255,255,255,0.06); }
+    .caller_name{ font-weight:600; font-size:14px; opacity:0.95; }
+    .call_button{
+      background:#0078ff; border:none; padding:8px 10px; border-radius:8px; color:white; cursor:pointer;
+    }
+    .main{
+      flex:1; padding:28px 30px; position:relative; display:flex; flex-direction:column; gap:16px;
+      align-items:center; justify-content:flex-start;
+    }
+    .userinput{ align-self:flex-end; display:flex; gap:10px; margin-bottom:6px; }
+    #username_input{
+      padding:10px 14px; border-radius:10px; border:none; background:rgba(255,255,255,0.03); color:inherit;
+      outline:none; width:240px;
+    }
+    #set_username_button{
+      background:#00c853; border:none; padding:10px 14px; border-radius:10px; color:white; cursor:pointer;
+    }
+    .video-grid{
+      width:100%; max-width:1200px;
+      display:grid; grid-template-columns: 1fr 1fr;
+      gap:18px; align-items:stretch; justify-items:center;
+    }
+    .video-card{
+      width:100%; background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:14px; padding:12px;
+      display:flex; flex-direction:column; align-items:center;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.6); border: 1px solid var(--muted);
+    }
+    .label{ font-size:13px; color:rgba(230,238,248,0.8); margin-bottom:10px; align-self:flex-start; padding-left:6px; }
+    video{ width:100%; height:480px; max-height:60vh; background:black; border-radius:10px; object-fit:cover; box-shadow: 0 8px 20px rgba(0,123,255,0.12); }
+    #end_call_btn{
+      position:fixed; right:30px; bottom:28px;
+      background:#ff1744; border:none; padding:12px 16px; border-radius:12px; color:white; cursor:pointer;
+      box-shadow: 0 10px 30px rgba(255,23,68,0.12); display:flex; gap:8px; align-items:center; z-index:40;
+    }
+    #incoming_call_popup{
+      position:fixed; left:50%; top:18%; transform:translateX(-50%); z-index:80;
+      min-width:320px; background:rgba(10,12,18,0.95); padding:18px; border-radius:14px;
+      border:1px solid rgba(255,255,255,0.06); display:none; text-align:center;
+      box-shadow: 0 18px 60px rgba(0,0,0,0.6);
+    }
+    #incoming_call_popup h2{ color:var(--accent); margin-bottom:10px; font-size:18px; }
+    .popup_buttons{ display:flex; gap:12px; justify-content:center; }
+    .popup_buttons button{ padding:8px 12px; border-radius:10px; border:none; cursor:pointer; color:white; }
+    #accept_call_btn{ background:#00c853; }
+    #reject_call_btn{ background:#ff1744; }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>Online Users</h1>
+    <ul id="allusers" class="caller_list"></ul>
+  </aside>
+
+  <div class="main">
+    <div class="userinput">
+      <input id="username_input" placeholder="Enter your name" />
+      <button id="set_username_button">Set Username</button>
+    </div>
+
+    <div class="video-grid">
+      <div class="video-card" id="remote_card">
+        <div class="label">Remote</div>
+        <video id="remote_video" autoplay playsinline></video>
+      </div>
+      <div class="video-card" id="local_card">
+        <div class="label">You</div>
+        <video id="local_video" autoplay muted playsinline></video>
+      </div>
+    </div>
+
+    <button id="end_call_btn"><i class="fa-solid fa-phone-slash"></i> End Call</button>
+
+    <!-- incoming call popup -->
+    <div id="incoming_call_popup">
+      <h2 id="caller_name">Incoming call</h2>
+      <div class="popup_buttons">
+        <button id="accept_call_btn"><i class="fa-solid fa-phone"></i> Accept</button>
+        <button id="reject_call_btn"><i class="fa-solid fa-phone-slash"></i> Reject</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Socket.IO -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <script>
+    const socket = io();
+    const usernameInput = document.getElementById('username_input');
+    const setUsernameBtn = document.getElementById('set_username_button');
+    const userList = document.getElementById('allusers');
+    const localVideo = document.getElementById('local_video');
+    const remoteVideo = document.getElementById('remote_video');
+    const remoteCard = document.getElementById('remote_card');
+    const endBtn = document.getElementById('end_call_btn');
+    const incomingPopup = document.getElementById('incoming_call_popup');
+    const callerNameEl = document.getElementById('caller_name');
+    const acceptCallBtn = document.getElementById('accept_call_btn');
+    const rejectCallBtn = document.getElementById('reject_call_btn');
+
+    let ringtone = new Audio("./sounds/iphone_ringtone.mp3");
+    ringtone.loop = true;
+
+    let localStream = null;
+    let peerConnection = null;
+    let currentCallUser = null;
+    const pcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+    async function startCamera() {
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ video:true, audio:true });
+        localVideo.srcObject = localStream;
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    startCamera();
+
+    setUsernameBtn.addEventListener('click', () => {
+      const name = usernameInput.value.trim();
+      if (!name) return alert('Please enter a username');
+      socket.emit('set_username', name);
+      gsap.to('.userinput', { opacity:0, y:-10, duration:0.4, onComplete: ()=> document.querySelector('.userinput').style.display='none' });
+    });
+
+    socket.on('all_users', allUsers => {
+      userList.innerHTML = '';
+      for (const user in allUsers) {
+        const li = document.createElement('li');
+        li.innerHTML = `<span class="caller_name">${user} ${allUsers[user]===socket.id? '(you)':''}</span>`;
+        if (allUsers[user] !== socket.id) {
+          const btn = document.createElement('button');
+          btn.className = 'call_button';
+          btn.textContent = 'Call';
+          btn.onclick = () => startCall(user);
+          li.appendChild(btn);
+        }
+        userList.appendChild(li);
+      }
+    });
+
+    function createPeerConnection(remoteUser) {
+      const pc = new RTCPeerConnection(pcConfig);
+      localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      pc.ontrack = (e) => { remoteVideo.srcObject = e.streams[0]; };
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) socket.emit('ice_candidate', { from: usernameInput.value, to: remoteUser, candidate: ev.candidate });
+      };
+      return pc;
+    }
+
+    async function startCall(toUser) {
+      currentCallUser = toUser;
+      peerConnection = createPeerConnection(toUser);
+      const offer = await peerConnection.createOffer();
+      await peerConnection.setLocalDescription(offer);
+      socket.emit('offer', { from: usernameInput.value, to: toUser, offer: peerConnection.localDescription });
+    }
+
+    socket.on('offer', async (data) => {
+      const { from, offer } = data;
+      currentCallUser = from;
+      callerNameEl.textContent = `${from} is calling...`;
+      incomingPopup.style.display = 'block';
+      gsap.fromTo(incomingPopup, { scale:0.8, opacity:0 }, { scale:1, opacity:1, duration:0.45, ease:'back.out(1.4)' });
+      ringtone.play();
+
+      acceptCallBtn.onclick = async () => {
+        ringtone.pause();
+        ringtone.currentTime = 0;
+        gsap.to(incomingPopup, { opacity:0, scale:0.8, duration:0.3, onComplete:()=> incomingPopup.style.display='none' });
+        peerConnection = createPeerConnection(from);
+        await peerConnection.setRemoteDescription(offer);
+        const answer = await peerConnection.createAnswer();
+        await peerConnection.setLocalDescription(answer);
+        socket.emit('answer', { from: usernameInput.value, to: from, answer: peerConnection.localDescription });
+      };
+
+      rejectCallBtn.onclick = () => {
+        ringtone.pause();
+        ringtone.currentTime = 0;
+        gsap.to(incomingPopup, { opacity:0, scale:0.8, duration:0.3, onComplete:()=> incomingPopup.style.display='none' });
+        socket.emit('reject_call', { to: from });
+        currentCallUser = null;
+      };
+    });
+
+    socket.on('answer', async ({ answer }) => { if (peerConnection) await peerConnection.setRemoteDescription(answer); });
+    socket.on('ice_candidate', async ({ candidate }) => { if (peerConnection) await peerConnection.addIceCandidate(candidate); });
+
+    endBtn.addEventListener('click', () => endCall(true));
+    socket.on('end_call', () => endCall(false));
+
+    function endCall(emitEvent = true) {
+      if (peerConnection) peerConnection.close();
+      peerConnection = null;
+      localVideo.srcObject = null;
+      remoteVideo.srcObject = null;
+      startCamera();
+      if (emitEvent && currentCallUser) socket.emit('end_call', { to: currentCallUser });
+      currentCallUser = null;
+    }
+  </script>
+</body>
+</html>
